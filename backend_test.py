@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """
 Backend Testing Suite for Python Worker Task Management System
-Tests FastAPI backend, MongoDB connection, API endpoints, and frontend pages
+Tests FastAPI backend, MongoDB connection, API endpoints, Telegram bot polling conflicts, and server startup
 """
 
 import asyncio
 import json
 import uuid
+import subprocess
+import signal
+import time
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List
 import aiohttp
