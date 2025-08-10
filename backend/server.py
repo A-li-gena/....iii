@@ -755,6 +755,138 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     return MAIN_MENU
 
+# Функция для уведомления заказчика о модерации
+async def notify_client_about_moderation(task_data):
+    """Уведомляет заказчика о результатах модерации задания"""
+    global telegram_app, users_col
+    
+    if not telegram_app or not users_col:
+        print("[notify] Telegram app or users collection not available")
+        return
+    
+    try:
+        # Находим заказчика
+        client = await users_col.find_one({"id": task_data["client_id"]})
+        if not client:
+            print(f"[notify] Client not found: {task_data['client_id']}")
+            return
+        
+        chat_id = client["tg_chat_id"]
+        
+        # Формируем сообщение
+        if task_data["status"] == TaskStatus.APPROVED:
+            message = (
+                f"✅ **Ваше задание прошло модерацию!**\n\n"
+                f"📋 **{task_data['title']}**\n"
+                f"📍 {task_data['location']}\n"
+                f"📅 {datetime.fromisoformat(task_data['start_datetime']).strftime('%d.%m.%Y %H:%M')}\n"
+                f"💰 Стоимость: {task_data['client_price']} ₽\n\n"
+            )
+            
+            if task_data.get("moderation_notes"):
+                message += f"💬 Комментарий: {task_data['moderation_notes']}\n\n"
+            
+            message += "Задание будет опубликовано для исполнителей. Согласны с условиями?"
+            
+            # Кнопки согласия
+            keyboard = InlineKeyboardMarkup([
+                [InlineKeyboardButton("✅ Да, согласен", callback_data=f"approve_task_{task_data['id']}")],
+                [InlineKeyboardButton("❌ Нет, отменить", callback_data=f"reject_task_{task_data['id']}")]
+            ])
+            
+            await telegram_app.bot.send_message(
+                chat_id=chat_id,
+                text=message,
+                reply_markup=keyboard,
+                parse_mode="Markdown"
+            )
+            
+        elif task_data["status"] == TaskStatus.CANCELLED:
+            message = (
+                f"❌ **Ваше задание отклонено модератором**\n\n"
+                f"📋 **{task_data['title']}**\n"
+                f"📍 {task_data['location']}\n\n"
+            )
+            
+            if task_data.get("moderation_notes"):
+                message += f"💬 Причина: {task_data['moderation_notes']}\n\n"
+            
+            message += "Вы можете создать новое задание с учетом комментариев."
+            
+            await telegram_app.bot.send_message(
+                chat_id=chat_id,
+                text=message,
+                parse_mode="Markdown"
+            )
+            
+        print(f"[notify] Notification sent to client {chat_id}")
+        
+    except Exception as e:
+        print(f"[notify] Error sending notification: {e}")
+
+# Обработчик кнопок согласия/отказа
+async def handle_task_approval(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Обрабатывает ответ заказчика на модерацию"""
+    global tasks_col
+    
+    query = update.callback_query
+    await query.answer()
+    
+    data = query.data
+    task_id = data.split("_")[-1]
+    action = data.split("_")[0]
+    
+    if not tasks_col:
+        await query.edit_message_text("❌ База данных недоступна")
+        return
+    
+    try:
+        task = await tasks_col.find_one({"id": task_id})
+        if not task:
+            await query.edit_message_text("❌ Задание не найдено")
+            return
+        
+        if action == "approve":
+            # Заказчик согласился - публикуем задание
+            await tasks_col.update_one(
+                {"id": task_id},
+                {"$set": {
+                    "status": TaskStatus.PUBLISHED,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }}
+            )
+            
+            await query.edit_message_text(
+                f"✅ **Задание опубликовано!**\n\n"
+                f"📋 {task['title']}\n"
+                f"Задание размещено для исполнителей. "
+                f"Вы получите уведомление когда найдутся кандидаты.",
+                parse_mode="Markdown"
+            )
+            
+            # TODO: Уведомить исполнителей о новом задании
+            
+        elif action == "reject":
+            # Заказчик отказался - отменяем задание
+            await tasks_col.update_one(
+                {"id": task_id},
+                {"$set": {
+                    "status": TaskStatus.CANCELLED,
+                    "updated_at": datetime.now(timezone.utc).isoformat()
+                }}
+            )
+            
+            await query.edit_message_text(
+                f"❌ **Задание отменено**\n\n"
+                f"📋 {task['title']}\n"
+                f"Задание удалено из системы.",
+                parse_mode="Markdown"
+            )
+            
+    except Exception as e:
+        print(f"[approval] Error handling task approval: {e}")
+        await query.edit_message_text("❌ Произошла ошибка при обработке ответа")
+
 # -----------------------------
 # Startup & Shutdown
 # -----------------------------
