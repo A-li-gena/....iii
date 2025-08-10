@@ -1086,23 +1086,38 @@ async def on_startup():
             for attempt in range(max_retries):
                 try:
                     print(f"[startup] Starting Telegram bot polling (attempt {attempt + 1}/{max_retries})...")
+                    
+                    # Clear any pending updates and conflicts before starting
+                    await telegram_app.bot.delete_webhook(drop_pending_updates=True)
+                    
                     await telegram_app.updater.start_polling(
                         allowed_updates=Update.ALL_TYPES,
-                        drop_pending_updates=True  # This helps with conflict resolution
+                        drop_pending_updates=True,  # This helps with conflict resolution
+                        read_timeout=30,
+                        connect_timeout=30
                     )
                     print("[startup] Telegram bot polling started successfully")
                     break
+                    
                 except Exception as polling_error:
-                    if "Conflict" in str(polling_error) or "terminated by other getUpdates request" in str(polling_error):
-                        print(f"[startup] Telegram polling conflict detected (attempt {attempt + 1}): {polling_error}")
+                    error_msg = str(polling_error)
+                    if "Conflict" in error_msg or "terminated by other getUpdates request" in error_msg:
+                        print(f"[startup] Telegram polling conflict detected (attempt {attempt + 1}): {error_msg}")
                         if attempt < max_retries - 1:
-                            print(f"[startup] Retrying in {retry_delay} seconds...")
+                            print(f"[startup] Waiting {retry_delay} seconds before retry to allow other instances to stop...")
                             await asyncio.sleep(retry_delay)
                             retry_delay *= 2  # Exponential backoff
+                            # Try to clear webhook and pending updates before retry
+                            try:
+                                await telegram_app.bot.delete_webhook(drop_pending_updates=True)
+                                await asyncio.sleep(1)  # Give time for cleanup
+                            except:
+                                pass
                         else:
-                            print("[startup] Max retries reached for Telegram bot polling. Bot will be available but not actively polling.")
+                            print("[startup] Max retries reached for Telegram bot polling.")
+                            print("[startup] Bot initialized but not actively polling due to conflicts.")
                             print("[startup] This usually means another instance is already running with the same token.")
-                            print("[startup] To fix: Stop other instances or use a different bot token.")
+                            print("[startup] To fix: Stop other instances, wait 30 seconds, then restart this service.")
                     else:
                         print(f"[startup] Unexpected Telegram bot error: {polling_error}")
                         break
