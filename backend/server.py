@@ -446,7 +446,10 @@ app.include_router(api)
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
     try:
-        stats = await stats_summary()
+        # Get database collections
+        tasks_col_instance = await get_tasks_col()
+        users_col_instance = await get_users_col()
+        stats = await stats_summary(tasks_col_instance, users_col_instance)
     except:
         stats = {}
     
@@ -458,9 +461,8 @@ async def dashboard(request: Request):
 @app.get("/orders", response_class=HTMLResponse)
 async def orders_page(request: Request, status: Optional[str] = None):
     try:
-        params = {"status": status} if status else {}
-        tasks_data = await list_tasks(**params)
-        tasks = tasks_data if isinstance(tasks_data, list) else []
+        col = await get_tasks_col()
+        tasks = await list_tasks(50, 0, status, None, None, col)
     except:
         tasks = []
     
@@ -473,9 +475,8 @@ async def orders_page(request: Request, status: Optional[str] = None):
 @app.get("/users", response_class=HTMLResponse)
 async def users_page(request: Request, role: Optional[str] = None):
     try:
-        params = {"role": role} if role else {}
-        users_data = await list_users(**params)
-        users = users_data if isinstance(users_data, list) else []
+        col = await get_users_col()
+        users = await list_users(50, 0, role, col)
     except:
         users = []
     
@@ -488,8 +489,8 @@ async def users_page(request: Request, role: Optional[str] = None):
 @app.get("/moderation", response_class=HTMLResponse)
 async def moderation_page(request: Request):
     try:
-        tasks_data = await list_tasks(status="pending")
-        tasks = tasks_data if isinstance(tasks_data, list) else []
+        col = await get_tasks_col()
+        tasks = await list_tasks(50, 0, "pending", None, None, col)
     except:
         tasks = []
     
@@ -501,8 +502,7 @@ async def moderation_page(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
     try:
-        health_data = await health()
-        health_info = health_data
+        health_info = await health()
     except:
         health_info = None
     
@@ -518,11 +518,11 @@ async def webapp_page(request: Request, user_id: str = Query(...), tab: str = Qu
     
     try:
         if tab == "tasks":
-            tasks_data = await list_tasks(client_id=user_id)
-            tasks = tasks_data if isinstance(tasks_data, list) else []
+            col = await get_tasks_col()
+            tasks = await list_tasks(50, 0, None, None, user_id, col)
         elif tab == "reminders":
-            reminders_data = await list_reminders(user_id=user_id)
-            reminders = reminders_data if isinstance(reminders_data, list) else []
+            col = await get_reminders_col()
+            reminders = await list_reminders(user_id, 50, col)
     except Exception as e:
         print(f"Error loading webapp data: {e}")
     
