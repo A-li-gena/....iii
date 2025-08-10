@@ -75,7 +75,39 @@ COLLECTION_PAYMENTS = "payments"
 
 app = FastAPI(title="Workers System Python Backend")
 
-# All routes must be under /api
+# Templates and static files setup
+templates = Jinja2Templates(directory="../templates")
+app.mount("/static", StaticFiles(directory="../static"), name="static")
+
+# Custom template filters
+def format_currency(amount):
+    if amount is None:
+        return "0 ₽"
+    return f"{int(amount):,} ₽".replace(",", " ")
+
+def format_datetime(date_str):
+    if not date_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+        return dt.strftime('%d.%m.%Y %H:%M')
+    except:
+        return str(date_str)
+
+def format_date(date_str):
+    if not date_str:
+        return ""
+    try:
+        dt = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+        return dt.strftime('%d.%m.%Y')
+    except:
+        return str(date_str)
+
+templates.env.filters["format_currency"] = format_currency
+templates.env.filters["format_datetime"] = format_datetime
+templates.env.filters["format_date"] = format_date
+
+# All API routes must be under /api
 api = APIRouter(prefix="/api")
 
 # CORS (adjust if needed)
