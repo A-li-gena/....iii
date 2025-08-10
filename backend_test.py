@@ -414,6 +414,41 @@ class BackendTester:
             except:
                 pass
             
+    async def test_database_connectivity_during_startup(self):
+        """Test that database remains connected during server startup process"""
+        try:
+            # Test multiple rapid health checks to simulate startup stress
+            connection_tests = []
+            
+            for i in range(5):
+                try:
+                    async with self.session.get(f"{API_BASE_URL}/health") as response:
+                        if response.status == 200:
+                            data = await response.json()
+                            connection_tests.append(data.get("db_connected", False))
+                        else:
+                            connection_tests.append(False)
+                except:
+                    connection_tests.append(False)
+                
+                await asyncio.sleep(0.5)  # Small delay between tests
+            
+            successful_connections = sum(connection_tests)
+            success_rate = successful_connections / len(connection_tests)
+            
+            if success_rate >= 0.8:  # 80% success rate is acceptable
+                self.log_result("Database Connectivity During Startup", True, 
+                              f"Database connectivity stable: {successful_connections}/{len(connection_tests)} successful")
+                return True
+            else:
+                self.log_result("Database Connectivity During Startup", False, 
+                              f"Database connectivity unstable: {successful_connections}/{len(connection_tests)} successful")
+                return False
+                
+        except Exception as e:
+            self.log_result("Database Connectivity During Startup", False, f"Error: {str(e)}")
+            return False
+            
     async def run_all_tests(self):
         """Run all backend tests"""
         print("🚀 Starting Backend Testing Suite")
