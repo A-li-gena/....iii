@@ -138,34 +138,89 @@ function showSuccess(message) {
 }
 
 // Page-specific functionality
+// Workers System - JavaScript для интерактивности
 document.addEventListener('DOMContentLoaded', function() {
-    // Handle modal close on overlay click
-    document.addEventListener('click', function(e) {
-        if (e.target.classList.contains('modal-overlay')) {
-            e.target.style.display = 'none';
-            document.body.style.overflow = '';
-        }
+    console.log('Workers System загружен');
+    
+    // Обработка кнопок фильтрации
+    const filterButtons = document.querySelectorAll('.filter-button');
+    filterButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            // Убираем активный класс со всех кнопок
+            filterButtons.forEach(b => b.classList.remove('active'));
+            // Добавляем активный класс к нажатой кнопке
+            this.classList.add('active');
+        });
     });
-
-    // Handle form submissions
-    document.addEventListener('submit', function(e) {
-        const form = e.target;
-        if (form.classList.contains('ajax-form')) {
+    
+    // Модальные окна
+    const modalTriggers = document.querySelectorAll('[data-modal]');
+    const modals = document.querySelectorAll('.modal-overlay');
+    
+    modalTriggers.forEach(trigger => {
+        trigger.addEventListener('click', function(e) {
             e.preventDefault();
-            handleAjaxForm(form);
-        }
+            const modalId = this.getAttribute('data-modal');
+            const modal = document.getElementById(modalId);
+            if (modal) {
+                modal.style.display = 'flex';
+            }
+        });
     });
-
-    // Auto-refresh functionality for real-time data
-    const autoRefreshElements = document.querySelectorAll('[data-auto-refresh]');
-    autoRefreshElements.forEach(element => {
-        const interval = parseInt(element.dataset.autoRefresh) * 1000;
-        if (interval > 0) {
-            setInterval(() => {
-                location.reload();
-            }, interval);
-        }
+    
+    // Закрытие модальных окон
+    modals.forEach(modal => {
+        modal.addEventListener('click', function(e) {
+            if (e.target === this) {
+                this.style.display = 'none';
+            }
+        });
     });
+    
+    // Автообновление статистики (каждые 30 секунд)
+    if (document.querySelector('.stats-grid')) {
+        setInterval(function() {
+            fetch('/api/stats/summary')
+                .then(response => response.json())
+                .then(data => {
+                    updateStats(data);
+                })
+                .catch(error => {
+                    console.error('Ошибка обновления статистики:', error);
+                });
+        }, 30000);
+    }
+    
+    function updateStats(stats) {
+        // Обновление значений статистики
+        const statCards = document.querySelectorAll('.stat-card-value');
+        if (statCards.length >= 4) {
+            statCards[0].textContent = stats.total_tasks || 0;
+            statCards[1].textContent = formatCurrency(stats.total_revenue || 0);
+            statCards[2].textContent = stats.total_users || 0;
+            statCards[3].textContent = stats.workers_count || 0;
+        }
+    }
+    
+    function formatCurrency(amount) {
+        return new Intl.NumberFormat('ru-RU', {
+            style: 'currency',
+            currency: 'RUB',
+            maximumFractionDigits: 0
+        }).format(amount);
+    }
+    
+    // Telegram WebApp интеграция
+    if (window.Telegram && window.Telegram.WebApp) {
+        const webapp = window.Telegram.WebApp;
+        webapp.ready();
+        webapp.expand();
+        
+        // Установка темной темы если включена
+        if (webapp.colorScheme === 'dark') {
+            document.body.classList.add('dark-theme');
+        }
+    }
 });
 
 // AJAX form handling
