@@ -77,7 +77,13 @@ app = FastAPI(title="Workers System Python Backend")
 
 # Templates and static files setup
 templates = Jinja2Templates(directory="templates")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# Mount static files only if directory exists
+import os
+if os.path.exists("static"):
+    app.mount("/static", StaticFiles(directory="static"), name="static")
+else:
+    print("[warning] Static directory not found, static files will not be served")
 
 # Custom template filters
 def format_currency(amount):
