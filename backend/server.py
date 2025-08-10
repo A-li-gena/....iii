@@ -440,6 +440,101 @@ async def stats_summary(
 app.include_router(api)
 
 # -----------------------------
+# Frontend HTML Routes
+# -----------------------------
+
+@app.get("/", response_class=HTMLResponse)
+async def dashboard(request: Request):
+    try:
+        stats = await stats_summary()
+    except:
+        stats = {}
+    
+    return templates.TemplateResponse("dashboard.html", {
+        "request": request,
+        "stats": stats
+    })
+
+@app.get("/orders", response_class=HTMLResponse)
+async def orders_page(request: Request, status: Optional[str] = None):
+    try:
+        params = {"status": status} if status else {}
+        tasks_data = await list_tasks(**params)
+        tasks = tasks_data if isinstance(tasks_data, list) else []
+    except:
+        tasks = []
+    
+    return templates.TemplateResponse("orders.html", {
+        "request": request,
+        "tasks": tasks,
+        "current_filter": status
+    })
+
+@app.get("/users", response_class=HTMLResponse)
+async def users_page(request: Request, role: Optional[str] = None):
+    try:
+        params = {"role": role} if role else {}
+        users_data = await list_users(**params)
+        users = users_data if isinstance(users_data, list) else []
+    except:
+        users = []
+    
+    return templates.TemplateResponse("users.html", {
+        "request": request,
+        "users": users,
+        "current_filter": role
+    })
+
+@app.get("/moderation", response_class=HTMLResponse)
+async def moderation_page(request: Request):
+    try:
+        tasks_data = await list_tasks(status="pending")
+        tasks = tasks_data if isinstance(tasks_data, list) else []
+    except:
+        tasks = []
+    
+    return templates.TemplateResponse("moderation.html", {
+        "request": request,
+        "tasks": tasks
+    })
+
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request):
+    try:
+        health_data = await health()
+        health_info = health_data
+    except:
+        health_info = None
+    
+    return templates.TemplateResponse("settings.html", {
+        "request": request,
+        "health": health_info
+    })
+
+@app.get("/webapp", response_class=HTMLResponse)
+async def webapp_page(request: Request, user_id: str = Query(...), tab: str = Query("tasks")):
+    tasks = []
+    reminders = []
+    
+    try:
+        if tab == "tasks":
+            tasks_data = await list_tasks(client_id=user_id)
+            tasks = tasks_data if isinstance(tasks_data, list) else []
+        elif tab == "reminders":
+            reminders_data = await list_reminders(user_id=user_id)
+            reminders = reminders_data if isinstance(reminders_data, list) else []
+    except Exception as e:
+        print(f"Error loading webapp data: {e}")
+    
+    return templates.TemplateResponse("webapp.html", {
+        "request": request,
+        "user_id": user_id,
+        "active_tab": tab,
+        "tasks": tasks,
+        "reminders": reminders
+    })
+
+# -----------------------------
 # Telegram Bot Handlers
 # -----------------------------
 MAIN_MENU, PROFILE, MY_TASKS, SEARCH, TASKS_VIEW, REMINDERS, SETTINGS = range(7)
