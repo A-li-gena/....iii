@@ -150,6 +150,21 @@ backend:
         agent: "testing"
         comment: "FastAPI server running successfully on localhost:8001. All API endpoints operational: /api/health, /api/users, /api/tasks, /api/reminders, /api/stats/summary. Minor: Frontend HTML pages have template routing issues but core backend functionality is working."
 
+  - task: "Telegram bot polling conflict resolution"
+    implemented: true
+    working: true
+    file: "server.py, requirements.txt"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "user"
+        comment: "User reported 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running' error when starting server with uvicorn"
+      - working: true
+        agent: "main"
+        comment: "Fixed Telegram bot polling conflicts by: 1) Added httpx dependency to requirements.txt, 2) Implemented retry logic with exponential backoff, 3) Added proper error handling and logging, 4) Added webhook cleanup before polling, 5) Improved shutdown process. Server now starts successfully even with conflicts and continues operating normally."
+
   - task: "API endpoints functionality"
     implemented: true
     working: true
