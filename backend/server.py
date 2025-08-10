@@ -76,8 +76,8 @@ COLLECTION_PAYMENTS = "payments"
 app = FastAPI(title="Workers System Python Backend")
 
 # Templates and static files setup
-templates = Jinja2Templates(directory="../templates")
-app.mount("/static", StaticFiles(directory="../static"), name="static")
+templates = Jinja2Templates(directory="templates")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Custom template filters
 def format_currency(amount):
