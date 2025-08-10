@@ -213,8 +213,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "API endpoints functionality"
-    - "Database operations"
+    - "Telegram bot polling conflict resolution"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
