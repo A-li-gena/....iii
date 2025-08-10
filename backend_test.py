@@ -271,27 +271,148 @@ class BackendTester:
             self.log_result("Database Operations", False, f"Error: {str(e)}")
             return False
             
-    async def test_telegram_bot_initialization(self):
-        """Test Telegram bot initialization by checking if token is configured"""
+    async def test_server_startup_with_uvicorn(self):
+        """Test server startup using the exact uvicorn command that was failing"""
+        print("\n🔧 Testing server startup with uvicorn command...")
+        
+        # Change to backend directory
+        original_dir = os.getcwd()
+        backend_dir = "/app/backend"
+        
         try:
-            # Check if the health endpoint indicates bot is running
-            async with self.session.get(f"{API_BASE_URL}/health") as response:
-                if response.status == 200:
-                    data = await response.json()
-                    # The bot initialization happens at startup, so we check if server is healthy
-                    # which indicates the bot token is valid and bot started successfully
-                    if data.get("ok"):
-                        self.log_result("Telegram Bot", True, "Bot token configured, server healthy")
-                        return True
-                    else:
-                        self.log_result("Telegram Bot", False, "Server not healthy")
-                        return False
-                else:
-                    self.log_result("Telegram Bot", False, f"Cannot check bot status: HTTP {response.status}")
+            os.chdir(backend_dir)
+            
+            # Start server with the exact command that was failing
+            cmd = ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8001", "--reload"]
+            print(f"🚀 Starting server with command: {' '.join(cmd)}")
+            
+            # Start the server process
+            process = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                preexec_fn=os.setsid  # Create new process group for clean shutdown
+            )
+            
+            # Wait for server to start (give it time to initialize)
+            startup_timeout = 30
+            server_ready = False
+            
+            for i in range(startup_timeout):
+                try:
+                    # Check if server is responding
+                    async with aiohttp.ClientSession() as session:
+                        async with session.get(f"{API_BASE_URL}/health", timeout=aiohttp.ClientTimeout(total=2)) as response:
+                            if response.status == 200:
+                                server_ready = True
+                                break
+                except:
+                    pass
+                
+                # Check if process is still running
+                if process.poll() is not None:
+                    # Process has terminated
+                    stdout, stderr = process.communicate()
+                    self.log_result("Server Startup", False, f"Server process terminated early. STDERR: {stderr}")
                     return False
+                
+                await asyncio.sleep(1)
+                print(f"⏳ Waiting for server startup... ({i+1}/{startup_timeout})")
+            
+            if not server_ready:
+                # Kill the process and get output
+                os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+                stdout, stderr = process.communicate(timeout=5)
+                self.log_result("Server Startup", False, f"Server failed to start within {startup_timeout}s. STDERR: {stderr}")
+                return False
+            
+            # Server is ready, test basic functionality
+            print("✅ Server started successfully!")
+            
+            # Test that APIs work during server operation
+            api_tests_passed = 0
+            api_tests = [
+                ("/api/health", "Health Check"),
+                ("/api/users", "Users API"),
+                ("/api/tasks", "Tasks API"),
+                ("/api/reminders", "Reminders API")
+            ]
+            
+            async with aiohttp.ClientSession() as session:
+                for endpoint, name in api_tests:
+                    try:
+                        async with session.get(f"{BASE_URL}{endpoint}") as response:
+                            if response.status == 200:
+                                print(f"✅ {name} working during server operation")
+                                api_tests_passed += 1
+                            else:
+                                print(f"❌ {name} failed: HTTP {response.status}")
+                    except Exception as e:
+                        print(f"❌ {name} failed: {str(e)}")
+            
+            # Test graceful shutdown
+            print("🛑 Testing graceful shutdown...")
+            os.killpg(os.getpgid(process.pid), signal.SIGTERM)
+            
+            # Wait for process to terminate
+            try:
+                process.wait(timeout=10)
+                shutdown_success = True
+                print("✅ Server shutdown gracefully")
+            except subprocess.TimeoutExpired:
+                # Force kill if it doesn't shutdown gracefully
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                process.wait()
+                shutdown_success = False
+                print("⚠️ Server required force kill")
+            
+            # Get final output
+            stdout, stderr = process.communicate()
+            
+            # Check for Telegram conflicts in stderr but ensure they didn't crash the server
+            telegram_conflicts = "Conflict" in stderr or "terminated by other getUpdates request" in stderr
+            
+            if telegram_conflicts:
+                print("⚠️ Telegram polling conflicts detected in logs (expected)")
+                print("🔍 Checking if conflicts were handled gracefully...")
+                
+                # If we had conflicts but server still started and APIs worked, that's success
+                if api_tests_passed >= 3:  # At least 3 out of 4 APIs should work
+                    self.log_result("Telegram Conflict Handling", True, 
+                                  "Server handled Telegram conflicts gracefully, APIs remained functional")
+                else:
+                    self.log_result("Telegram Conflict Handling", False, 
+                                  "Telegram conflicts affected API functionality")
+                    return False
+            else:
+                print("✅ No Telegram conflicts detected")
+                self.log_result("Telegram Conflict Handling", True, "No conflicts encountered")
+            
+            # Overall success if server started, APIs worked, and shutdown was clean
+            overall_success = server_ready and api_tests_passed >= 3 and shutdown_success
+            
+            self.log_result("Server Startup with uvicorn", overall_success, 
+                          f"Server startup: {'✅' if server_ready else '❌'}, "
+                          f"APIs working: {api_tests_passed}/4, "
+                          f"Graceful shutdown: {'✅' if shutdown_success else '❌'}")
+            
+            return overall_success
+            
         except Exception as e:
-            self.log_result("Telegram Bot", False, f"Error: {str(e)}")
+            self.log_result("Server Startup with uvicorn", False, f"Test error: {str(e)}")
             return False
+        finally:
+            # Ensure we're back in original directory
+            os.chdir(original_dir)
+            
+            # Make sure no processes are left running
+            try:
+                if 'process' in locals() and process.poll() is None:
+                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                    process.wait()
+            except:
+                pass
             
     async def run_all_tests(self):
         """Run all backend tests"""
