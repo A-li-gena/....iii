@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout.js';
 import Dashboard from './pages/Dashboard.js';
 import Orders from './pages/Orders.js';
+import Moderation from './pages/Moderation.js';
 import Users from './pages/Users.js';
 import Settings from './pages/Settings.js';
 import WebApp from './pages/WebApp.js';
@@ -24,6 +25,11 @@ function App() {
           <Route path="/orders" element={
             <Layout>
               <Orders />
+            </Layout>
+          } />
+          <Route path="/moderation" element={
+            <Layout>
+              <Moderation />
             </Layout>
           } />
           <Route path="/users" element={

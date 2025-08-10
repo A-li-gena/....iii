@@ -7,6 +7,7 @@ function Layout({ children }) {
   const navigation = [
     { name: 'Дашборд', href: '/', icon: '📊' },
     { name: 'Задания', href: '/orders', icon: '📋' },
+    { name: 'Модерация', href: '/moderation', icon: '🔍' },
     { name: 'Пользователи', href: '/users', icon: '👥' },
     { name: 'Настройки', href: '/settings', icon: '⚙️' },
   ];
