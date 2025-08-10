@@ -1118,10 +1118,20 @@ async def on_shutdown():
     global telegram_app
     if telegram_app is not None:
         try:
+            print("[shutdown] Stopping Telegram bot...")
+            # Stop polling first
+            if telegram_app.updater.running:
+                await telegram_app.updater.stop()
+            # Then stop the application
             await telegram_app.stop()
+            print("[shutdown] Telegram bot stopped successfully")
         except Exception as e:
             print(f"[shutdown] Error stopping telegram app: {e}")
 
     global mongo_client
     if mongo_client is not None:
-        mongo_client.close()
+        try:
+            mongo_client.close()
+            print("[shutdown] MongoDB connection closed")
+        except Exception as e:
+            print(f"[shutdown] Error closing MongoDB connection: {e}")
