@@ -195,9 +195,8 @@ metadata:
 
 test_plan:
   current_focus:
-    - "MongoDB connection setup"
-    - "Telegram bot token update" 
-    - "FastAPI server startup"
+    - "API endpoints functionality"
+    - "Database operations"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
