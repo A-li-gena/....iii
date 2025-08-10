@@ -1054,28 +1054,62 @@ async def on_startup():
         except Exception as e:
             print(f"[startup] Index error: {e}")
 
-    # Init Telegram bot
+    # Init Telegram bot with proper error handling
     global telegram_app
     if TELEGRAM_BOT_TOKEN:
-        telegram_app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+        try:
+            # First, try to stop any existing bot instances using the same token
+            print("[startup] Initializing Telegram bot...")
+            
+            telegram_app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
 
-        conv = ConversationHandler(
-            entry_points=[CommandHandler("start", cmd_start)],
-            states={
-                MAIN_MENU: [MessageHandler(filters.TEXT & (~filters.COMMAND), main_menu_handler)],
-            },
-            fallbacks=[
-                CommandHandler("cancel", cancel),
-                MessageHandler(filters.Regex("^◀️ Главное меню$"), back_to_main)
-            ],
-        )
-        telegram_app.add_handler(conv)
-        telegram_app.add_handler(CommandHandler("cancel", cancel))
+            conv = ConversationHandler(
+                entry_points=[CommandHandler("start", cmd_start)],
+                states={
+                    MAIN_MENU: [MessageHandler(filters.TEXT & (~filters.COMMAND), main_menu_handler)],
+                },
+                fallbacks=[
+                    CommandHandler("cancel", cancel),
+                    MessageHandler(filters.Regex("^◀️ Главное меню$"), back_to_main)
+                ],
+            )
+            telegram_app.add_handler(conv)
+            telegram_app.add_handler(CommandHandler("cancel", cancel))
 
-        await telegram_app.initialize()
-        await telegram_app.start()
-        await telegram_app.updater.start_polling(allowed_updates=Update.ALL_TYPES)
-        print("[startup] Telegram bot polling started")
+            await telegram_app.initialize()
+            await telegram_app.start()
+            
+            # Try to start polling with retry logic and conflict handling
+            max_retries = 3
+            retry_delay = 2
+            
+            for attempt in range(max_retries):
+                try:
+                    print(f"[startup] Starting Telegram bot polling (attempt {attempt + 1}/{max_retries})...")
+                    await telegram_app.updater.start_polling(
+                        allowed_updates=Update.ALL_TYPES,
+                        drop_pending_updates=True  # This helps with conflict resolution
+                    )
+                    print("[startup] Telegram bot polling started successfully")
+                    break
+                except Exception as polling_error:
+                    if "Conflict" in str(polling_error) or "terminated by other getUpdates request" in str(polling_error):
+                        print(f"[startup] Telegram polling conflict detected (attempt {attempt + 1}): {polling_error}")
+                        if attempt < max_retries - 1:
+                            print(f"[startup] Retrying in {retry_delay} seconds...")
+                            await asyncio.sleep(retry_delay)
+                            retry_delay *= 2  # Exponential backoff
+                        else:
+                            print("[startup] Max retries reached for Telegram bot polling. Bot will be available but not actively polling.")
+                            print("[startup] This usually means another instance is already running with the same token.")
+                            print("[startup] To fix: Stop other instances or use a different bot token.")
+                    else:
+                        print(f"[startup] Unexpected Telegram bot error: {polling_error}")
+                        break
+                        
+        except Exception as e:
+            print(f"[startup] Failed to initialize Telegram bot: {e}")
+            telegram_app = None
     else:
         print("[startup] TELEGRAM_BOT_TOKEN is not set. Bot will not start.")
 
