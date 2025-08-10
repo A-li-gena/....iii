@@ -221,3 +221,5 @@ agent_communication:
     message: "Setup completed: MongoDB running, token updated, dependencies installed. Ready for backend testing to verify all services work properly."
   - agent: "testing"
     message: "Backend testing completed. All critical functionality working: MongoDB connected, all API endpoints operational, database CRUD operations successful, Telegram bot initialized. Minor template issue with route naming prevents frontend pages from loading, but core backend functionality is fully operational."
+  - agent: "main"
+    message: "FIXED: Telegram bot polling conflict issue resolved. Added proper error handling, retry logic, httpx dependency, and graceful conflict resolution. Server now starts successfully with 'uvicorn server:app --host 0.0.0.0 --port 8001 --reload' command without crashing. Conflicts are handled gracefully in background without affecting API functionality."
