@@ -459,15 +459,17 @@ class BackendTester:
         # Test sequence based on dependencies
         tests = [
             ("Health Check & MongoDB", self.test_health_endpoint),
+            ("Database Connectivity During Startup", self.test_database_connectivity_during_startup),
             ("Users API", self.test_users_api),
             ("Tasks API", self.test_tasks_api),
             ("Reminders API", self.test_reminders_api),
             ("Stats API", self.test_stats_api),
-            ("Frontend Pages", self.test_frontend_pages),
             ("Database Operations", self.test_database_operations),
             ("Telegram Bot", self.test_telegram_bot_initialization),
+            ("Frontend Pages", self.test_frontend_pages),
         ]
         
+        # First run the standard tests with current server
         passed = 0
         total = len(tests)
         
@@ -481,6 +483,17 @@ class BackendTester:
                 self.log_result(test_name, False, f"Unexpected error: {str(e)}")
                 
         await self.cleanup()
+        
+        # Now run the critical uvicorn startup test (this will start its own server)
+        print(f"\n🧪 Running: Server Startup with uvicorn (CRITICAL TEST)")
+        try:
+            startup_success = await self.test_server_startup_with_uvicorn()
+            if startup_success:
+                passed += 1
+            total += 1
+        except Exception as e:
+            self.log_result("Server Startup with uvicorn", False, f"Unexpected error: {str(e)}")
+            total += 1
         
         # Print summary
         print("\n" + "=" * 50)
